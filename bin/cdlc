@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# CDLC runner - Context Development Lifecycle automation for Claude Code
+# Usage: cdlc <task.md> [template: feature|debug|refactor|test]
+
+set -euo pipefail
+
+TASK_FILE="${1:-}"
+TEMPLATE="${2:-feature}"
+CDLC_HOME="${CDLC_HOME:-$HOME/.cdlc}"
+PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+usage() {
+  echo "Usage: cdlc <task.md> [feature|debug|refactor|test]"
+  echo ""
+  echo "Examples:"
+  echo "  cdlc task.md feature    # new feature"
+  echo "  cdlc task.md debug      # debugging"
+  echo "  cdlc task.md refactor   # refactoring"
+  echo "  cdlc task.md test       # write tests"
+  exit 1
+}
+
+read_if_exists() {
+  local file="$1"
+  if [[ -f "$file" ]]; then
+    cat "$file"
+  fi
+}
+
+# ── validation ───────────────────────────────────────────────────────────────
+
+[[ -z "$TASK_FILE" ]] && usage
+[[ ! -f "$TASK_FILE" ]] && { echo "Error: task file not found: $TASK_FILE"; exit 1; }
+
+TEMPLATE_FILE="$CDLC_HOME/templates/${TEMPLATE}.md"
+[[ ! -f "$TEMPLATE_FILE" ]] && {
+  echo "Error: template not found: $TEMPLATE_FILE"
+  echo "Run install.sh to set up global CDLC templates."
+  exit 1
+}
+
+# ── context collection ───────────────────────────────────────────────────────
+
+GLOBAL_CTX=$(read_if_exists "$HOME/.claude/CLAUDE.md")
+PROJECT_CTX=$(read_if_exists "$PROJECT_ROOT/CLAUDE.md")
+STACK_CTX=$(read_if_exists "$PROJECT_ROOT/.cdlc/stack.md")
+TEMPLATE_CTX=$(cat "$TEMPLATE_FILE")
+PRE_FLIGHT=$(read_if_exists "$CDLC_HOME/evaluate/pre_flight.md")
+TASK=$(cat "$TASK_FILE")
+
+FULL_CONTEXT="$(printf '%s\n\n%s\n\n%s' "$GLOBAL_CTX" "$PROJECT_CTX" "$STACK_CTX")"
+
+# ── evaluate phase ────────────────────────────────────────────────────────────
+
+echo ""
+echo "╔══════════════════════════════════════╗"
+echo "║  [CDLC] Evaluate: コンテキスト評価中  ║"
+echo "╚══════════════════════════════════════╝"
+echo ""
+
+EVAL_PROMPT="以下の【コンテキスト】と【タスク】を読み、【評価基準】に従って評価してください。
+
+【コンテキスト】
+${FULL_CONTEXT}
+
+【タスク】
+${TASK}
+
+【評価基準】
+${PRE_FLIGHT}"
+
+EVAL_RESULT=$(claude --print "$EVAL_PROMPT" 2>/dev/null)
+echo "$EVAL_RESULT"
+echo ""
+
+if echo "$EVAL_RESULT" | grep -q "^NG"; then
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  echo "タスク定義を補足してから再実行してください。"
+  echo "ヒント: 上記のNG理由を task.md に追記する"
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  exit 1
+fi
+
+# ── distribute & execute phase ────────────────────────────────────────────────
+
+echo "╔══════════════════════════════════════╗"
+echo "║  [CDLC] Execute: 実装を開始します    ║"
+echo "╚══════════════════════════════════════╝"
+echo ""
+
+MAIN_PROMPT="【グローバルコンテキスト】
+${GLOBAL_CTX}
+
+【プロジェクトコンテキスト】
+${PROJECT_CTX}
+${STACK_CTX}
+
+【テンプレート指示】
+${TEMPLATE_CTX}
+
+【タスク】
+${TASK}"
+
+claude "$MAIN_PROMPT"
+
+# ── observe phase ─────────────────────────────────────────────────────────────
+
+LOG_FILE="$PROJECT_ROOT/.cdlc/log.md"
+
+echo ""
+echo "╔══════════════════════════════════════╗"
+echo "║  [CDLC] Observe: 結果を記録しますか？║"
+echo "╚══════════════════════════════════════╝"
+echo ""
+printf "記録する？ (y/N): "
+read -r RECORD
+
+if [[ "${RECORD,,}" == "y" ]]; then
+  printf "何が効きましたか？: "
+  read -r GOOD
+  printf "何が足りませんでしたか？: "
+  read -r BAD
+  printf "改善アクション（更新するファイル等）: "
+  read -r ACTION
+
+  TIMESTAMP=$(date +%Y-%m-%d)
+  TASK_NAME=$(basename "$TASK_FILE" .md)
+
+  {
+    echo ""
+    echo "### ${TIMESTAMP} [${TEMPLATE}] ${TASK_NAME}"
+    echo "**良かった点**: ${GOOD}"
+    echo "**ダメだった点**: ${BAD}"
+    echo "**改善アクション**: ${ACTION}"
+  } >> "$LOG_FILE"
+
+  echo ""
+  echo "→ .cdlc/log.md に記録しました。"
+
+  # Update global preferences if requested
+  printf "グローバル設定（~/.claude/CLAUDE.md）も更新しますか？ (y/N): "
+  read -r UPDATE_GLOBAL
+  if [[ "${UPDATE_GLOBAL,,}" == "y" ]]; then
+    echo ""
+    echo "~/.claude/CLAUDE.md を開きます（手動で「AIへの指示で効いた表現」セクションを更新）"
+    "${EDITOR:-vi}" "$HOME/.claude/CLAUDE.md"
+  fi
+fi
+
+echo ""
+echo "Done."

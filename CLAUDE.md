@@ -1,45 +1,43 @@
-# Pj-Journaling-app
+# Pj-Journaling-app（プロジェクト固有コンテキスト）
+
+## このファイルの役割
+Claude Codeが自動で読み込むプロジェクト固有のコンテキスト。
+グローバル設定（~/.claude/CLAUDE.md）の上に重ねて使う。
+
+---
 
 ## プロジェクト概要
-→ 詳細は `context/generate/project-vision.md` を参照
+→ `.cdlc/stack.md` を参照
+→ 詳細な方向性は `context/generate/project-vision.md` を参照
 
 現在フェーズ: **BOOTSTRAPPING**（技術スタック・方向性未決定）
 
 ---
 
-## CDLCワークフロー
+## プロジェクト固有のルール
 
-このプロジェクトはContext Development Lifecycle (CDLC)で管理する。
-コンテキストは「書き捨て」でなく「育てる資産」として扱う。
-
-### セッション開始時の手順
-1. `context/generate/preferences.md` を確認する（判断基準・絶対NGの把握）
-2. `context/generate/project-vision.md` を確認する（最新の方向性把握）
-3. `context/generate/decision-log.md` を確認する（過去の意思決定の把握）
-4. 大きなタスクの前は `context/evaluate/pre-task-eval.md` を実行する
-
-### セッション終了時の手順
-- 有効だったコンテキスト・判明した課題を `context/observe/log.md` に記録する
-- 意思決定が発生したら `context/generate/decision-log.md` に追記する
+（技術スタック確定後に記入する）
 
 ---
 
-## 判断基準・好み
-→ `context/generate/preferences.md` を参照
+## CDLCワークフロー（このプロジェクトでの運用）
 
-## 絶対NG
-→ `context/generate/preferences.md` の「絶対NG」セクションを参照
+### セッション開始時
+1. `context/generate/project-vision.md` で最新の方向性を確認
+2. `context/generate/decision-log.md` で過去の意思決定を確認
+3. 大きなタスク前は `bin/cdlc` を使うか、`context/evaluate/pre-task-eval.md` を参照
+
+### セッション終了時
+- `.cdlc/log.md` にObserve記録を追記（または `bin/cdlc` が自動でプロンプト）
+- 意思決定は `context/generate/decision-log.md` に追記
 
 ---
 
-## コンテキストファイル一覧
+## コンテキストファイル
 
-| ファイル | フェーズ | 用途 |
-|---|---|---|
-| `context/generate/project-vision.md` | Generate | アプリの目的・ゴール |
-| `context/generate/preferences.md` | Generate | 判断基準・好み・絶対NG |
-| `context/generate/decision-log.md` | Generate | 過去の意思決定記録 |
-| `context/evaluate/pre-task-eval.md` | Evaluate | タスク前の穴潰しテンプレ |
-| `context/distribute/add-feature.md` | Distribute | 機能追加タスク用パッケージ |
-| `context/distribute/debug.md` | Distribute | デバッグタスク用パッケージ |
-| `context/observe/log.md` | Observe | コンテキスト効果の記録 |
+| ファイル | 用途 |
+|---|---|
+| `.cdlc/stack.md` | 技術スタック |
+| `.cdlc/log.md` | Observeログ（プロジェクト固有） |
+| `context/generate/project-vision.md` | アプリの目的・ゴール |
+| `context/generate/decision-log.md` | 意思決定記録 |
